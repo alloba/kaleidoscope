@@ -178,13 +178,34 @@ function previous(){
     playKey(played[playedPos])
 }
 
-function selectCategory(name){
+// firstKey (optional) plays before the shuffle continues, e.g. from a shared link.
+function selectCategory(name, firstKey = null){
     console.log(`Changing active media category to ${name}`)
     activeCategory = name
     queue = orderForPlayback(categories.get(name))
     queuePos = 0
     played.length = playedPos + 1 // drop forward history; the new queue replaces it
-    next()
+    if (firstKey == null){
+        next()
+        return
+    }
+    const index = queue.indexOf(firstKey)
+    if (index >= 0){
+        queue.splice(index, 1)
+        queue.unshift(firstKey)
+        next()
+    } else {
+        playOutOfQueue(firstKey) // a link may pair a file with a category it isn't in. Play it, then carry on
+    }
+}
+
+// Plays a key that isn't coming from the queue, as the newest history entry.
+function playOutOfQueue(key){
+    played.length = playedPos + 1
+    played.push(key)
+    playedPos = played.length - 1
+    direction = 1
+    playKey(key)
 }
 
 function handleLoadError(){
@@ -250,7 +271,52 @@ function playKey(contentKey){
 
     updateCounter()
     updateNavButtons()
+    updateShareUrl(contentKey)
     videoContainer.src = MEDIA_BASE_URL + contentKey
+}
+
+////////shareable links: #c=<category>&v=<key>/////////////
+// The hash needs no server-side routing. replaceState (not pushState) so Back leaves the site rather than stepping
+// through every video watched.
+
+function buildShareUrl(key, category){
+    const params = new URLSearchParams({c: category, v: key})
+    return `${location.origin}${location.pathname}#${params}`
+}
+
+function updateShareUrl(key){
+    history.replaceState(null, '', buildShareUrl(key, activeCategory))
+}
+
+function readLinkFromHash(){
+    const params = new URLSearchParams(location.hash.slice(1))
+    return {category: params.get('c'), key: params.get('v')}
+}
+
+// Starts playback from a link if the hash has one, otherwise the default category. Also used for hand-edited hashes.
+function startFromLink(link, isInitialLoad){
+    const allKeys = new Set(categories.get('all'))
+    const categoryName = categories.has(link.category) ? link.category : (isInitialLoad ? 'all' : activeCategory)
+    let key = link.key
+    if (key != null && ! allKeys.has(key)){
+        showNotice('That video is no longer available.')
+        key = null
+    }
+    if (! isInitialLoad && categoryName === activeCategory){
+        if (key != null && key !== played[playedPos]) playOutOfQueue(key)
+        return
+    }
+    document.getElementById(`category-${categoryName}`).checked = true
+    selectCategory(categoryName, key)
+}
+
+let noticeTimer = null
+function showNotice(text){
+    const notice = document.getElementById('notice')
+    notice.textContent = text
+    notice.hidden = false
+    clearTimeout(noticeTimer)
+    noticeTimer = setTimeout(() => notice.hidden = true, 4000)
 }
 
 // localStorage can be blocked or full. Settings are a nicety, so failures fall back quietly.
@@ -293,8 +359,9 @@ function initializePage(){
         .then(allKeys => {
             categories = prepareCategories(allKeys)
             initializeRadioButtons([...categories.keys()])
-            document.getElementById('category-all').checked = true
-            selectCategory('all')
+            startFromLink(readLinkFromHash(), true)
+            // only fires for hand-edited hashes. the page's own replaceState calls don't trigger it
+            window.addEventListener('hashchange', () => startFromLink(readLinkFromHash(), false))
         })
         .catch(err => {
             console.error(err)
