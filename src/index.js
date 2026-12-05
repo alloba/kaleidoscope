@@ -136,8 +136,57 @@ let direction = 1       // +1 after next(), -1 after previous(). Load errors kee
 const badKeys = new Set() // failed to load this session, never offered again
 let consecutiveErrors = 0
 
+// Unseen files first, each part shuffled. Once everything has been seen this is a plain shuffle.
 function orderForPlayback(keys){
-    return shuffleArrayIntoNew(keys)
+    const unseen = keys.filter(key => ! seen.has(key))
+    const seenKeys = keys.filter(key => seen.has(key))
+    return shuffleArrayIntoNew(unseen).concat(shuffleArrayIntoNew(seenKeys))
+}
+
+////////seen files: remembered per browser, so return visits favor what hasn't been watched/////////////
+
+let seen = new Set()
+let seenSaveTimer = null
+const SEEN_SAVE_DELAY_MS = 5000
+
+// Drops saved keys that no longer exist (pruned files), so the list can't grow from deleted files.
+function loadSeen(allKeys){
+    let saved = []
+    try {
+        saved = JSON.parse(loadSetting('seen', '[]'))
+    } catch (err) {
+        console.warn('Ignoring unreadable seen list', err)
+    }
+    const existing = new Set(allKeys)
+    seen = new Set(Array.isArray(saved) ? saved.filter(key => existing.has(key)) : [])
+}
+
+function saveSeen(){
+    clearTimeout(seenSaveTimer)
+    seenSaveTimer = null
+    saveSetting('seen', JSON.stringify([...seen]))
+}
+
+// Counted as seen as soon as it starts playing. A quick skip is a judgement too.
+function markSeen(key){
+    if (seen.has(key)) return
+    seen.add(key)
+    if (seenSaveTimer == null) seenSaveTimer = setTimeout(saveSeen, SEEN_SAVE_DELAY_MS)
+}
+
+function resetSeen(){
+    if (! confirm('Forget which videos have been watched in this browser?')) return
+    seen.clear()
+    saveSeen()
+    if (activeCategory != null){
+        queue = orderForPlayback(categories.get(activeCategory))
+        queuePos = 0
+    }
+    updateCounter()
+}
+
+function unseenCount(category){
+    return categories.get(category).reduce((n, key) => seen.has(key) ? n : n + 1, 0)
 }
 
 // Next key from the queue, skipping bad ones. When the queue runs out it gets a fresh order (not a replay of the
@@ -230,7 +279,7 @@ function handleLoadError(){
 ////////page-oriented functions below this point/////////////
 
 function updateCounter(optionalText) {
-    const counterElement = document.getElementById('counter');
+    const counterElement = document.getElementById('counter-text');
     if (optionalText != null){
         counterElement.textContent = optionalText
         return
@@ -238,6 +287,8 @@ function updateCounter(optionalText) {
     let text = `${queuePos.toLocaleString()} / ${queue.length.toLocaleString()}`
     const back = played.length - 1 - playedPos
     if (back > 0) text += ` · ${back.toLocaleString()} back`
+    const unseen = unseenCount(activeCategory)
+    text += unseen > 0 ? ` · ${unseen.toLocaleString()} new` : ' · all seen'
     counterElement.textContent = text
 }
 
@@ -351,13 +402,20 @@ function initializePage(){
     const videoElement = document.getElementById('video-area')
     restoreVolumeSettings(videoElement)
     videoElement.addEventListener('ended', next)
-    videoElement.addEventListener('playing', () => consecutiveErrors = 0)
+    videoElement.addEventListener('playing', () => {
+        consecutiveErrors = 0
+        markSeen(played[playedPos])
+        updateCounter()
+    })
+    window.addEventListener('pagehide', () => { if (seenSaveTimer != null) saveSeen() })
+    document.getElementById('reset-seen').addEventListener('click', resetSeen)
     // a file that fails to load shouldn't stall the stream. skip it, unless everything is failing (ex: offline).
     videoElement.addEventListener('error', handleLoadError)
 
     loadMediaKeys()
         .then(allKeys => {
             categories = prepareCategories(allKeys)
+            loadSeen(allKeys)
             initializeRadioButtons([...categories.keys()])
             startFromLink(readLinkFromHash(), true)
             // only fires for hand-edited hashes. the page's own replaceState calls don't trigger it
