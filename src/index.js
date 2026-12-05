@@ -343,8 +343,24 @@ function playKey(contentKey){
     startPlayback(activeVideo())
 }
 
+// Browsers block autoplay with sound until the user has interacted with the page. When that happens, a "click to
+// start" overlay waits for the click (which counts as the interaction), instead of a paused page that looks broken.
+// Other failures (a file that won't load) are left to the error handler.
 function startPlayback(video){
-    video.play().catch(err => console.log(`Playback did not start: ${err.name}`))
+    video.play().catch(err => {
+        console.log(`Playback did not start: ${err.name}`)
+        if (err.name === 'NotAllowedError' && video === activeVideo()) showStartOverlay()
+    })
+}
+
+function showStartOverlay(){
+    const overlay = document.getElementById('start-overlay')
+    overlay.hidden = false
+    overlay.focus()
+}
+
+function hideStartOverlay(){
+    document.getElementById('start-overlay').hidden = true
 }
 
 ////////preloading: two <video> elements. One plays, the other quietly loads what comes next/////////////
@@ -666,6 +682,7 @@ function initializePage(){
     for (const video of [activeEl, standbyEl]){
         video.addEventListener('ended', whenActive(next))
         video.addEventListener('playing', whenActive(() => {
+            hideStartOverlay() // also covers starting some other way, like the next/previous keys
             consecutiveErrors = 0
             markSeen(played[playedPos])
             updateCounter()
@@ -682,6 +699,10 @@ function initializePage(){
     initializeSwipe(document.getElementById('stage'))
     initializeKeyboard()
     initializeOverlay()
+    document.getElementById('start-overlay').addEventListener('click', () => {
+        hideStartOverlay()
+        startPlayback(activeVideo())
+    })
     for (const type of ['mousemove', 'touchstart', 'keydown']) document.addEventListener(type, wake, {passive: true})
     for (const video of [activeEl, standbyEl]) video.addEventListener('pause', whenActive(wake))
     document.addEventListener('fullscreenchange', () => {
