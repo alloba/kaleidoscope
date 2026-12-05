@@ -253,9 +253,37 @@ function playKey(contentKey){
     videoContainer.src = MEDIA_BASE_URL + contentKey
 }
 
+// localStorage can be blocked or full. Settings are a nicety, so failures fall back quietly.
+const SETTINGS_PREFIX = 'kaleidoscope.'
+function loadSetting(name, fallback){
+    try {
+        return localStorage.getItem(SETTINGS_PREFIX + name) ?? fallback
+    } catch {
+        return fallback
+    }
+}
+function saveSetting(name, value){
+    try {
+        localStorage.setItem(SETTINGS_PREFIX + name, String(value))
+    } catch (err) {
+        console.warn(`Could not save setting ${name}`, err)
+    }
+}
+
+const DEFAULT_VOLUME = 0.2
+function restoreVolumeSettings(videoElement){
+    const volume = Number(loadSetting('volume', DEFAULT_VOLUME))
+    videoElement.volume = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : DEFAULT_VOLUME
+    videoElement.muted = loadSetting('muted', 'false') === 'true'
+    videoElement.addEventListener('volumechange', () => {
+        saveSetting('volume', videoElement.volume)
+        saveSetting('muted', videoElement.muted)
+    })
+}
+
 function initializePage(){
     const videoElement = document.getElementById('video-area')
-    videoElement.volume = 0.2
+    restoreVolumeSettings(videoElement)
     videoElement.addEventListener('ended', next)
     videoElement.addEventListener('playing', () => consecutiveErrors = 0)
     // a file that fails to load shouldn't stall the stream. skip it, unless everything is failing (ex: offline).
