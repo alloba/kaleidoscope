@@ -27,5 +27,11 @@ jobs:
       - name: Install AWS CLI
         uses: ankurk91/install-aws-cli-action@v1
 
+      # Every file is uploaded with Cache-Control: no-cache, so browsers revalidate (a cheap ETag check) instead of
+      # guessing a lifetime. Without it, a browser can keep running an old index.js against a new index.html.
+      # cp re-uploads everything (sync would skip unchanged files, leaving them without the header), then sync
+      # only removes files that are gone from src/.
       - name: Deploy
-        run: aws s3 sync ./src/ "s3://$SITE_BUCKET" --delete
+        run: |
+          aws s3 cp ./src/ "s3://$SITE_BUCKET" --recursive --cache-control no-cache
+          aws s3 sync ./src/ "s3://$SITE_BUCKET" --delete
