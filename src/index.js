@@ -119,117 +119,164 @@ function shuffleArrayIntoNew(arrayIn){
     return newArr
 }
 
-////////stateful or page-oriented functions below this point/////////////
+////////player state: what has been played vs what will be played/////////////
+// `played` is the session's history (across category switches) and `queue` is the upcoming order for the active
+// category. Previous walks back through `played`. Next walks forward through it, then takes from `queue`.
+// (Not named `history`, which would shadow window.history.)
+
+const MAX_CONSECUTIVE_ERRORS = 10 // stop instead of churning through every file when nothing loads (ex: offline)
+
+let categories = new Map()
+let activeCategory = null
+let queue = []          // play order for the active category
+let queuePos = 0        // index of the next key to take from the queue
+let played = []         // everything played this session, in order
+let playedPos = -1      // index into `played` of what is playing now
+let direction = 1       // +1 after next(), -1 after previous(). Load errors keep moving the same way
+const badKeys = new Set() // failed to load this session, never offered again
+let consecutiveErrors = 0
+
+function orderForPlayback(keys){
+    return shuffleArrayIntoNew(keys)
+}
+
+// Next key from the queue, skipping bad ones. When the queue runs out it gets a fresh order (not a replay of the
+// same one). Returns null if every key in the category has failed.
+function takeFromQueue(){
+    for (let pass = 0; pass < 2; pass++){
+        while (queuePos < queue.length){
+            const key = queue[queuePos++]
+            if (! badKeys.has(key)) return key
+        }
+        queue = orderForPlayback(categories.get(activeCategory))
+        queuePos = 0
+    }
+    return null
+}
+
+function next(){
+    if (activeCategory == null) return // nothing loaded yet
+    if (playedPos < played.length - 1){
+        playedPos += 1 // we went back earlier, so replay forward through history
+    } else {
+        const key = takeFromQueue()
+        if (key == null){
+            updateCounter('Unable to load media.')
+            return
+        }
+        played.push(key)
+        playedPos = played.length - 1
+    }
+    direction = 1
+    playKey(played[playedPos])
+}
+
+function previous(){
+    if (playedPos <= 0) return // nothing earlier
+    playedPos -= 1
+    direction = -1
+    playKey(played[playedPos])
+}
+
+function selectCategory(name){
+    console.log(`Changing active media category to ${name}`)
+    activeCategory = name
+    queue = orderForPlayback(categories.get(name))
+    queuePos = 0
+    played.length = playedPos + 1 // drop forward history; the new queue replaces it
+    next()
+}
+
+function handleLoadError(){
+    const key = played[playedPos]
+    badKeys.add(key)
+    consecutiveErrors += 1
+    console.log(`Failed to load ${key} (${consecutiveErrors} in a row)`)
+    if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS){
+        updateCounter('Unable to load media.')
+        return
+    }
+    played.splice(playedPos, 1)
+    if (direction < 0 && playedPos > 0){
+        playedPos -= 1 // keep going back
+        playKey(played[playedPos])
+    } else {
+        playedPos -= 1 // next() steps onto whatever followed the bad key, or takes from the queue
+        next()
+    }
+}
+
+////////page-oriented functions below this point/////////////
 
 function updateCounter(optionalText) {
     const counterElement = document.getElementById('counter');
     if (optionalText != null){
         counterElement.textContent = optionalText
-    } else {
-        counterElement.textContent = `${activeContentIndex + 1} / ${activeContent.length}`
+        return
     }
+    let text = `${queuePos.toLocaleString()} / ${queue.length.toLocaleString()}`
+    const back = played.length - 1 - playedPos
+    if (back > 0) text += ` · ${back.toLocaleString()} back`
+    counterElement.textContent = text
+}
+
+function updateNavButtons(){
+    document.getElementById('previous-button').disabled = playedPos <= 0
 }
 
 function initializeRadioButtons(optionsList){
     const radioButtonsContainer = document.getElementById('radio-buttons');
-    
+
     optionsList.forEach(option => {
         const radioButton = document.createElement('input');
         radioButton.type = 'radio';
         radioButton.name = 'category';
         radioButton.value = option;
         radioButton.id = `category-${option}`;
-        radioButton.onclick = setActiveCategoryByRadioButton
-        
+        radioButton.addEventListener('change', event => selectCategory(event.target.value))
+
         const label = document.createElement('label');
         label.textContent = option;
         label.htmlFor = radioButton.id;
-        
+
         radioButtonsContainer.appendChild(radioButton);
         radioButtonsContainer.appendChild(label);
     });
-
-    if(optionsList.find(x => x === 'all')){
-        document.querySelector('input[value="all"]').click()
-    }
 }
 
-function setActiveCategoryByRadioButton(buttonEvent){
-    const categoryName = buttonEvent.target.value
-    console.log(`Changing active media category to ${categoryName}`)
-
-    activeContentIndex = 0
-    activeContent = shuffleArrayIntoNew(categories.get(categoryName))
-
-    setCurrentlyPlayingMedia(activeContent[activeContentIndex])
-}
-
-function setCurrentlyPlayingMedia(contentKey){
+function playKey(contentKey){
     console.log(`Setting media playback to ${contentKey}`)
     const videoContainer = document.getElementById('video-area')
 
     updateCounter()
+    updateNavButtons()
     videoContainer.src = MEDIA_BASE_URL + contentKey
-}
-
-function playNext(){
-    activeContentIndex += 1
-    if(activeContentIndex >= activeContent.length){
-        activeContentIndex = 0
-    }
-    setCurrentlyPlayingMedia(activeContent[activeContentIndex])
 }
 
 function initializePage(){
     const videoElement = document.getElementById('video-area')
     videoElement.volume = 0.2
-    videoElement.addEventListener('ended', playNext)
+    videoElement.addEventListener('ended', next)
     videoElement.addEventListener('playing', () => consecutiveErrors = 0)
     // a file that fails to load shouldn't stall the stream. skip it, unless everything is failing (ex: offline).
-    videoElement.addEventListener('error', () => {
-        consecutiveErrors += 1
-        console.log(`Failed to load ${activeContent[activeContentIndex]} (${consecutiveErrors} in a row)`)
-        if (consecutiveErrors < activeContent.length) {
-            playNext()
-        } else {
-            updateCounter('Unable to load media.')
-        }
-    })
+    videoElement.addEventListener('error', handleLoadError)
 
     loadMediaKeys()
         .then(allKeys => {
             categories = prepareCategories(allKeys)
             initializeRadioButtons([...categories.keys()])
+            document.getElementById('category-all').checked = true
+            selectCategory('all')
         })
         .catch(err => {
             console.error(err)
             updateCounter('Failed to load the media list. Try refreshing the page.')
         })
 
-
-    const previousButton = document.getElementById('previous-button');
-    const nextButton = document.getElementById('next-button');
-    previousButton.addEventListener('click', () => {
-        if (activeContent.length === 0) return // nothing loaded yet
-        if (activeContentIndex > 0){
-            activeContentIndex -= 1
-        }
-        setCurrentlyPlayingMedia(activeContent[activeContentIndex]);
-    });
-
-    nextButton.addEventListener('click', () => {
-        if (activeContent.length === 0) return // nothing loaded yet
-        if (activeContentIndex < activeContent.length - 1){
-            activeContentIndex += 1
-        }
-        setCurrentlyPlayingMedia(activeContent[activeContentIndex]);
-    });
+    document.getElementById('previous-button').addEventListener('click', previous)
+    document.getElementById('next-button').addEventListener('click', next)
+    updateNavButtons()
 }
-
-let categories = new Map()
-let activeContent = []
-let activeContentIndex = 0
-let consecutiveErrors = 0
 
 updateCounter(LOADING_MESSAGE)
 initializePage()
