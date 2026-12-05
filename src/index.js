@@ -535,7 +535,7 @@ async function fetchAddedDate(key){
     addedDates.set(key, null)
     const controller = new AbortController()
     try {
-        const res = await fetch(MEDIA_BASE_URL + key, {signal: controller.signal})
+        const res = await fetch(MEDIA_BASE_URL + key, {signal: controller.signal, cache: 'no-store'})
         controller.abort() // only the headers are needed
         const header = res.ok ? res.headers.get('Last-Modified') : null
         const date = header ? new Date(header) : null
@@ -578,6 +578,9 @@ function copyWithTextarea(text){
     return ok
 }
 
+// Both fetches below skip the HTTP cache. The <video> elements request the same URLs without an Origin header, so S3
+// answers them without CORS headers, and with no Vary: Origin a cached copy of that answer fails fetch()'s CORS check.
+
 // The download attribute is ignored on cross-origin links, so fetch the file (the bucket's CORS allows GET) and
 // save it from a blob URL instead. Falls back to opening the file.
 async function downloadFile(){
@@ -587,7 +590,7 @@ async function downloadFile(){
     button.disabled = true
     button.textContent = 'Downloading…'
     try {
-        const res = await fetch(url)
+        const res = await fetch(url, {cache: 'no-store'})
         if (! res.ok) throw Error(`${res.status} ${res.statusText}`)
         const blobUrl = URL.createObjectURL(await res.blob())
         const link = document.createElement('a')
