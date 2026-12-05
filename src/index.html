@@ -10,6 +10,15 @@
     <main id="stage">
         <video id="player-a" class="player active" controls playsinline></video>
         <video id="player-b" class="player" controls playsinline preload="auto"></video>
+        <div id="overlay" class="hidden">
+            <div id="file-name"></div>
+            <div id="file-meta"></div>
+            <div id="file-actions">
+                <button id="copy-link">Copy link</button>
+                <a id="open-file" target="_blank" rel="noopener">Open file</a>
+                <button id="download-file">Download</button>
+            </div>
+        </div>
         <div id="notice" role="status" hidden></div>
     </main>
     <nav id="categories" aria-label="Categories"></nav>

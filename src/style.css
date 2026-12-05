@@ -50,9 +50,81 @@ body.idle #stage {
     cursor: none;
 }
 
-#notice {
+/* ---- overlay: what's playing, and actions on it. Fades with the cursor when idle ---- */
+
+#overlay {
     position: absolute;
     top: 12px;
+    left: 12px;
+    max-width: min(520px, calc(100% - 24px));
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.6);
+    pointer-events: none; /* clicks fall through to the video, except on the actions */
+    transition: opacity 0.3s;
+}
+
+#overlay:empty, #overlay.hidden {
+    display: none;
+}
+
+body.idle #overlay {
+    opacity: 0;
+}
+
+#file-name {
+    font-size: 15px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#file-meta {
+    margin-top: 2px;
+    font-size: 13px;
+    color: var(--text-dim);
+}
+
+#file-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+#file-actions button, #file-actions a {
+    pointer-events: auto;
+    padding: 4px 10px;
+    font: inherit;
+    font-size: 13px;
+    color: #fff;
+    text-decoration: none;
+    background: rgba(255, 255, 255, 0.12);
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+#file-actions button:hover, #file-actions a:hover {
+    background: rgba(255, 255, 255, 0.24);
+}
+
+#file-actions button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+#file-actions :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+body.idle #file-actions button, body.idle #file-actions a {
+    pointer-events: none;
+}
+
+#notice {
+    position: absolute;
+    bottom: 64px; /* above the native controls, clear of the overlay */
     left: 50%;
     transform: translateX(-50%);
     max-width: calc(100% - 24px);

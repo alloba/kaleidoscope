@@ -333,6 +333,7 @@ function playKey(contentKey){
     updateNavButtons()
     updateShareUrl(contentKey)
     document.title = `${contentKey.split('/').pop()} · Kaleidoscope`
+    updateOverlay(contentKey)
     if (standbyKey === contentKey && ! isActiveFullscreen()){
         swapInStandby()
     } else {
@@ -486,6 +487,114 @@ function wake(){
 }
 
 
+////////overlay: file name, folder, date added, and copy link / open / download/////////////
+
+const addedDates = new Map() // key -> Date, or null when unknown
+const dateFormat = new Intl.DateTimeFormat(undefined, {year: 'numeric', month: 'short', day: 'numeric'})
+
+function currentKey(){
+    return played[playedPos]
+}
+
+function updateOverlay(key){
+    document.getElementById('overlay').classList.remove('hidden')
+    document.getElementById('file-name').textContent = key.split('/').pop()
+    document.getElementById('file-name').title = key
+    document.getElementById('open-file').href = MEDIA_BASE_URL + key
+    renderFileMeta(key)
+    if (! addedDates.has(key)) fetchAddedDate(key)
+}
+
+function renderFileMeta(key){
+    const folder = key.includes('/') ? key.split('/')[0] : ''
+    const added = addedDates.get(key)
+    const parts = [folder, added ? `added ${dateFormat.format(added)}` : null].filter(Boolean)
+    document.getElementById('file-meta').textContent = parts.join(' · ')
+}
+
+// S3's Last-Modified is when archivist uploaded the file (it matches archivist's filename timestamps), and it's a
+// CORS-safelisted header. The bucket's CORS rule only allows GET (not HEAD, and a Range header is refused too), so
+// this is a plain GET that is aborted as soon as the headers arrive.
+async function fetchAddedDate(key){
+    addedDates.set(key, null)
+    const controller = new AbortController()
+    try {
+        const res = await fetch(MEDIA_BASE_URL + key, {signal: controller.signal})
+        controller.abort() // only the headers are needed
+        const header = res.ok ? res.headers.get('Last-Modified') : null
+        const date = header ? new Date(header) : null
+        addedDates.set(key, date && ! isNaN(date) ? date : null)
+    } catch (err) {
+        console.log(`Could not read the date for ${key}`, err)
+    }
+    if (currentKey() === key) renderFileMeta(key) // unless the user has already moved on
+}
+
+async function copyLink(){
+    const button = document.getElementById('copy-link')
+    const url = buildShareUrl(currentKey(), activeCategory)
+    let copied = false
+    try {
+        await navigator.clipboard.writeText(url)
+        copied = true
+    } catch {
+        copied = copyWithTextarea(url) // navigator.clipboard needs a secure context (https or localhost)
+    }
+    if (! copied) showNotice(url)
+    button.textContent = copied ? 'Copied' : 'Copy link'
+    setTimeout(() => button.textContent = 'Copy link', 2000)
+}
+
+function copyWithTextarea(text){
+    const area = document.createElement('textarea')
+    area.value = text
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    let ok = false
+    try {
+        ok = document.execCommand('copy')
+    } catch {
+        ok = false
+    }
+    area.remove()
+    return ok
+}
+
+// The download attribute is ignored on cross-origin links, so fetch the file (the bucket's CORS allows GET) and
+// save it from a blob URL instead. Falls back to opening the file.
+async function downloadFile(){
+    const button = document.getElementById('download-file')
+    const key = currentKey()
+    const url = MEDIA_BASE_URL + key
+    button.disabled = true
+    button.textContent = 'Downloading…'
+    try {
+        const res = await fetch(url)
+        if (! res.ok) throw Error(`${res.status} ${res.statusText}`)
+        const blobUrl = URL.createObjectURL(await res.blob())
+        const link = document.createElement('a')
+        link.href = blobUrl
+        link.download = key.split('/').pop()
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000)
+    } catch (err) {
+        console.log(`Download failed for ${key}, opening it instead`, err)
+        window.open(url, '_blank', 'noopener')
+    } finally {
+        button.disabled = false
+        button.textContent = 'Download'
+    }
+}
+
+function initializeOverlay(){
+    document.getElementById('copy-link').addEventListener('click', copyLink)
+    document.getElementById('download-file').addEventListener('click', downloadFile)
+}
+
 ////////keyboard: ←/→ (or p/n) for previous/next/////////////
 
 const KEY_ACTIONS = {ArrowRight: () => next(), n: () => next(), ArrowLeft: () => previous(), p: () => previous()}
@@ -572,6 +681,7 @@ function initializePage(){
     window.addEventListener('pagehide', () => { if (seenSaveTimer != null) saveSeen() })
     initializeSwipe(document.getElementById('stage'))
     initializeKeyboard()
+    initializeOverlay()
     for (const type of ['mousemove', 'touchstart', 'keydown']) document.addEventListener(type, wake, {passive: true})
     for (const video of [activeEl, standbyEl]) video.addEventListener('pause', whenActive(wake))
     document.addEventListener('fullscreenchange', () => {
