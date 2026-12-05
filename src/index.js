@@ -486,6 +486,33 @@ function wake(){
 }
 
 
+////////keyboard: ←/→ (or p/n) for previous/next/////////////
+
+const KEY_ACTIONS = {ArrowRight: () => next(), n: () => next(), ArrowLeft: () => previous(), p: () => previous()}
+
+// Capture phase, so it runs before a focused video's own key handling (where arrows seek) and the same keys do the
+// same thing wherever the focus is.
+function handleShortcut(event){
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return // leave browser shortcuts alone
+    const action = KEY_ACTIONS[event.key]
+    if (action == null) return
+    const target = event.target
+    if (target.isContentEditable || target.matches?.('input[type=text], input:not([type]), textarea, select')) return
+    // a category pill reached with Tab keeps its arrow keys for moving between categories
+    if (target.matches?.('#categories input') && event.key.startsWith('Arrow')) return
+    event.preventDefault()
+    event.stopPropagation()
+    action()
+}
+
+function initializeKeyboard(){
+    document.addEventListener('keydown', handleShortcut, {capture: true})
+    // a pill clicked with the mouse would otherwise keep focus, and the arrows would switch category instead
+    document.getElementById('categories').addEventListener('click', event => {
+        if (event.detail > 0) document.activeElement?.blur() // detail is 0 for keyboard-triggered clicks
+    })
+}
+
 let noticeTimer = null
 function showNotice(text){
     const notice = document.getElementById('notice')
@@ -544,6 +571,7 @@ function initializePage(){
     }
     window.addEventListener('pagehide', () => { if (seenSaveTimer != null) saveSeen() })
     initializeSwipe(document.getElementById('stage'))
+    initializeKeyboard()
     for (const type of ['mousemove', 'touchstart', 'keydown']) document.addEventListener(type, wake, {passive: true})
     for (const video of [activeEl, standbyEl]) video.addEventListener('pause', whenActive(wake))
     document.addEventListener('fullscreenchange', () => {
