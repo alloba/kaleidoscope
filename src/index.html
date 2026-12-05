@@ -27,7 +27,10 @@
             padding: 20px;
             background-color: #000000;
         }
-        #video-area {
+        .player:not(.active) {
+            display: none;
+        }
+        .player {
             position: absolute;
             min-width: 80%;
             min-height: 80%;
@@ -114,7 +117,8 @@
 </head>
 <body>
     <div id="display-area">
-        <video id="video-area" controls autoplay></video>
+        <video id="player-a" class="player active" controls></video>
+        <video id="player-b" class="player" controls preload="auto"></video>
     </div>
     <div id="radio-buttons">
     </div>

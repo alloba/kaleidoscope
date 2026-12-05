@@ -220,6 +220,17 @@ function next(){
     playKey(played[playedPos])
 }
 
+// What next() would play, without changing anything. null when it can't be known ahead (the queue is about to be
+// reshuffled), in which case nothing is preloaded.
+function peekNext(){
+    if (activeCategory == null) return null
+    if (playedPos < played.length - 1) return played[playedPos + 1]
+    for (let i = queuePos; i < queue.length; i++){
+        if (! badKeys.has(queue[i])) return queue[i]
+    }
+    return null
+}
+
 function previous(){
     if (playedPos <= 0) return // nothing earlier
     playedPos -= 1
@@ -318,12 +329,80 @@ function initializeRadioButtons(optionsList){
 
 function playKey(contentKey){
     console.log(`Setting media playback to ${contentKey}`)
-    const videoContainer = document.getElementById('video-area')
-
     updateCounter()
     updateNavButtons()
     updateShareUrl(contentKey)
-    videoContainer.src = MEDIA_BASE_URL + contentKey
+    if (standbyKey === contentKey){
+        swapInStandby()
+    } else {
+        activeVideo().src = MEDIA_BASE_URL + contentKey
+    }
+    if (standbyKey != null && standbyKey !== peekNext()) cancelPreload()
+    startPlayback(activeVideo())
+}
+
+function startPlayback(video){
+    video.play().catch(err => console.log(`Playback did not start: ${err.name}`))
+}
+
+////////preloading: two <video> elements. One plays, the other quietly loads what comes next/////////////
+// Swapping elements is what makes Next instant. A hidden element that only warms the cache doesn't work reliably,
+// because browsers fetch video with range requests that a second element often doesn't reuse.
+
+let activeEl = null
+let standbyEl = null
+let standbyKey = null // what the standby element holds (or is loading), if anything
+
+function activeVideo(){
+    return activeEl
+}
+
+function emptyVideo(video){
+    video.pause()
+    video.removeAttribute('src') // removing it (rather than src = '') cancels the download without an error event
+    video.load()
+}
+
+function preloadNext(){
+    if (navigator.connection?.saveData) return
+    const key = peekNext()
+    if (key == null || key === standbyKey) return
+    console.log(`Preloading ${key}`)
+    standbyKey = key
+    standbyEl.muted = true
+    standbyEl.src = MEDIA_BASE_URL + key
+}
+
+function cancelPreload(){
+    console.log(`Dropping preload of ${standbyKey}`)
+    standbyKey = null
+    emptyVideo(standbyEl)
+}
+
+function swapInStandby(){
+    const incoming = standbyEl
+    const outgoing = activeEl
+    activeEl = incoming
+    standbyEl = outgoing
+    standbyKey = null
+    incoming.volume = outgoing.volume
+    incoming.muted = outgoing.muted
+    incoming.currentTime = 0
+    incoming.classList.add('active')
+    outgoing.classList.remove('active')
+    emptyVideo(outgoing)
+    outgoing.muted = true
+    // it may have finished buffering while it was the standby, in which case canplaythrough has already fired
+    if (incoming.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA) preloadNext()
+}
+
+function handleStandbyError(){
+    if (standbyKey == null) return
+    console.log(`Preload failed for ${standbyKey}, skipping it`)
+    badKeys.add(standbyKey)
+    standbyKey = null
+    emptyVideo(standbyEl)
+    preloadNext()
 }
 
 ////////shareable links: #c=<category>&v=<key>/////////////
@@ -392,25 +471,33 @@ function restoreVolumeSettings(videoElement){
     const volume = Number(loadSetting('volume', DEFAULT_VOLUME))
     videoElement.volume = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : DEFAULT_VOLUME
     videoElement.muted = loadSetting('muted', 'false') === 'true'
-    videoElement.addEventListener('volumechange', () => {
-        saveSetting('volume', videoElement.volume)
-        saveSetting('muted', videoElement.muted)
-    })
 }
 
 function initializePage(){
-    const videoElement = document.getElementById('video-area')
-    restoreVolumeSettings(videoElement)
-    videoElement.addEventListener('ended', next)
-    videoElement.addEventListener('playing', () => {
-        consecutiveErrors = 0
-        markSeen(played[playedPos])
-        updateCounter()
-    })
+    activeEl = document.getElementById('player-a')
+    standbyEl = document.getElementById('player-b')
+    standbyEl.muted = true
+    restoreVolumeSettings(activeEl)
+
+    // Both elements get every listener. Events only count from the active one, except load errors in the standby.
+    const whenActive = handler => event => { if (event.target === activeEl) handler(event) }
+    for (const video of [activeEl, standbyEl]){
+        video.addEventListener('ended', whenActive(next))
+        video.addEventListener('playing', whenActive(() => {
+            consecutiveErrors = 0
+            markSeen(played[playedPos])
+            updateCounter()
+        }))
+        video.addEventListener('canplaythrough', whenActive(preloadNext)) // after the current one, so it gets the bandwidth first
+        video.addEventListener('volumechange', whenActive(() => {
+            saveSetting('volume', activeEl.volume)
+            saveSetting('muted', activeEl.muted)
+        }))
+        // a file that fails to load shouldn't stall the stream. skip it, unless everything is failing (ex: offline).
+        video.addEventListener('error', event => event.target === activeEl ? handleLoadError() : handleStandbyError())
+    }
     window.addEventListener('pagehide', () => { if (seenSaveTimer != null) saveSeen() })
     document.getElementById('reset-seen').addEventListener('click', resetSeen)
-    // a file that fails to load shouldn't stall the stream. skip it, unless everything is failing (ex: offline).
-    videoElement.addEventListener('error', handleLoadError)
 
     loadMediaKeys()
         .then(allKeys => {
