@@ -308,7 +308,7 @@ function updateNavButtons(){
 }
 
 function initializeRadioButtons(optionsList){
-    const radioButtonsContainer = document.getElementById('radio-buttons');
+    const radioButtonsContainer = document.getElementById('categories');
 
     optionsList.forEach(option => {
         const radioButton = document.createElement('input');
@@ -332,12 +332,13 @@ function playKey(contentKey){
     updateCounter()
     updateNavButtons()
     updateShareUrl(contentKey)
-    if (standbyKey === contentKey){
+    document.title = `${contentKey.split('/').pop()} · Kaleidoscope`
+    if (standbyKey === contentKey && ! isActiveFullscreen()){
         swapInStandby()
     } else {
         activeVideo().src = MEDIA_BASE_URL + contentKey
     }
-    if (standbyKey != null && standbyKey !== peekNext()) cancelPreload()
+    if (standbyKey != null && (standbyKey !== peekNext() || isActiveFullscreen())) cancelPreload()
     startPlayback(activeVideo())
 }
 
@@ -363,8 +364,14 @@ function emptyVideo(video){
     video.load()
 }
 
+// Native fullscreen belongs to one <video> element, so a swap would drop out of it. While the active video is
+// fullscreen, Next loads into it instead, and there's nothing to preload for.
+function isActiveFullscreen(){
+    return document.fullscreenElement === activeEl || activeEl.webkitDisplayingFullscreen === true
+}
+
 function preloadNext(){
-    if (navigator.connection?.saveData) return
+    if (navigator.connection?.saveData || isActiveFullscreen()) return
     const key = peekNext()
     if (key == null || key === standbyKey) return
     console.log(`Preloading ${key}`)
@@ -440,6 +447,45 @@ function startFromLink(link, isInitialLoad){
     selectCategory(categoryName, key)
 }
 
+////////layout: swipe, idle/////////////
+
+const SWIPE_MIN_PX = 60
+const NATIVE_CONTROLS_PX = 48 // the bottom of the video, where the seek bar lives. Swipes starting there are ignored
+const IDLE_MS = 3000
+
+// Left swipe is Next, right swipe is Previous.
+function initializeSwipe(stage){
+    let start = null
+    stage.addEventListener('touchstart', event => {
+        start = null
+        if (event.touches.length !== 1) return
+        const touch = event.touches[0]
+        if (touch.clientY > activeVideo().getBoundingClientRect().bottom - NATIVE_CONTROLS_PX) return
+        start = {x: touch.clientX, y: touch.clientY}
+    }, {passive: true})
+    stage.addEventListener('touchend', event => {
+        if (start == null) return
+        const touch = event.changedTouches[0]
+        const dx = touch.clientX - start.x
+        const dy = touch.clientY - start.y
+        start = null
+        if (Math.abs(dx) >= SWIPE_MIN_PX && Math.abs(dx) > Math.abs(dy)){
+            dx < 0 ? next() : previous()
+        }
+    })
+}
+
+// body.idle hides the cursor over the stage (and the overlay) after a few seconds without input, while playing.
+let idleTimer = null
+function wake(){
+    document.body.classList.remove('idle')
+    clearTimeout(idleTimer)
+    idleTimer = setTimeout(() => {
+        if (! activeVideo().paused) document.body.classList.add('idle')
+    }, IDLE_MS)
+}
+
+
 let noticeTimer = null
 function showNotice(text){
     const notice = document.getElementById('notice')
@@ -497,6 +543,16 @@ function initializePage(){
         video.addEventListener('error', event => event.target === activeEl ? handleLoadError() : handleStandbyError())
     }
     window.addEventListener('pagehide', () => { if (seenSaveTimer != null) saveSeen() })
+    initializeSwipe(document.getElementById('stage'))
+    for (const type of ['mousemove', 'touchstart', 'keydown']) document.addEventListener(type, wake, {passive: true})
+    for (const video of [activeEl, standbyEl]) video.addEventListener('pause', whenActive(wake))
+    document.addEventListener('fullscreenchange', () => {
+        if (isActiveFullscreen()){
+            if (standbyKey != null) cancelPreload() // it can't be swapped in now
+        } else if (activeEl.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA){
+            preloadNext()
+        }
+    })
     document.getElementById('reset-seen').addEventListener('click', resetSeen)
 
     loadMediaKeys()

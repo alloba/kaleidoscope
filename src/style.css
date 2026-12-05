@@ -1,0 +1,216 @@
+:root {
+    color-scheme: dark;
+    --panel: #111;
+    --border: #262626;
+    --text-dim: #aaa;
+    --focus: #6aa9ff;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    background: #000;
+    color: #fff;
+    font-family: system-ui, Arial, sans-serif;
+}
+
+/* stage, categories, controls. dvh so mobile toolbars don't push the controls off screen */
+body {
+    display: grid;
+    grid-template-rows: 1fr auto auto;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+}
+
+/* ---- stage ---- */
+
+#stage {
+    position: relative;
+    min-height: 0; /* lets the grid row shrink below the video's natural size */
+    display: flex;
+    background: #000;
+}
+
+.player {
+    width: 100%;
+    height: 100%;
+    object-fit: contain; /* letterboxed, never cropped or stretched */
+    background: #000;
+}
+
+.player:not(.active) {
+    display: none;
+}
+
+body.idle #stage {
+    cursor: none;
+}
+
+#notice {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 24px);
+    padding: 6px 12px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.75);
+    font-size: 14px;
+}
+
+#notice[hidden] {
+    display: none;
+}
+
+
+/* ---- categories: radio inputs (for keyboard and screen readers) styled as pills ---- */
+
+#categories {
+    display: flex;
+    gap: 8px;
+    padding: 10px 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+}
+
+#categories::-webkit-scrollbar {
+    display: none;
+}
+
+/* centered when they fit, scrollable from the start when they don't (justify-content: center would clip the left) */
+#categories label:first-of-type {
+    margin-left: auto;
+}
+
+#categories label:last-of-type {
+    margin-right: auto;
+}
+
+#categories input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+}
+
+#categories label {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 16px;
+    border: 1px solid #333;
+    border-radius: 999px;
+    background: #1c1c1c;
+    color: #ccc;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.15s, color 0.15s;
+}
+
+#categories label:hover {
+    background: #2a2a2a;
+    color: #fff;
+}
+
+#categories input:checked + label {
+    background: #e8e8e8;
+    border-color: #e8e8e8;
+    color: #000;
+}
+
+#categories input:focus-visible + label {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+/* ---- controls ---- */
+
+#controls {
+    display: grid;
+    grid-template-columns: 1fr auto auto auto 1fr;
+    grid-template-areas: ". prev counter next .";
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    background: var(--panel);
+}
+
+#previous-button { grid-area: prev; }
+#counter { grid-area: counter; }
+#next-button { grid-area: next; }
+
+#counter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+#controls #reset-seen {
+    min-height: 0;
+    padding: 2px 6px;
+    font-size: 12px;
+    color: #888;
+    background: none;
+    border: 1px solid #444;
+    border-radius: 4px;
+}
+
+#controls #reset-seen:hover {
+    color: #fff;
+    border-color: #888;
+}
+
+/* ---- narrow screens: counter on its own row, bigger tap targets ---- */
+
+@media (max-width: 560px) {
+    #controls {
+        grid-template-columns: 1fr 1fr;
+        grid-template-areas:
+            "counter counter"
+            "prev next";
+        gap: 8px;
+    }
+
+    #counter {
+        justify-content: center;
+        font-size: 13px;
+    }
+
+    #previous-button, #next-button {
+        min-width: 0;
+    }
+}
+
+@media (pointer: coarse) {
+    #controls button {
+        min-height: 44px;
+    }
+
+    #categories label {
+        min-height: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #previous-button, #next-button, #categories label {
+        transition: none;
+    }
+
+    #previous-button:hover:not(:disabled), #next-button:hover:not(:disabled),
+    #previous-button:active:not(:disabled), #next-button:active:not(:disabled) {
+        transform: none;
+    }
+}
