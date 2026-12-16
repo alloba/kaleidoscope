@@ -99,12 +99,19 @@ Two `<video>` elements: one active, one standby that loads the next key. Console
 
 ## 9. File overlay and actions
 
-- [ ] Overlay shows file name, folder and date added. Check names with a timestamp, with an md5 suffix, and with
-      neither.
+- [ ] Overlay (top left) shows the file name (full key as hover tooltip), then `folder · added <date>`. Check names
+      with a timestamp, with an md5 suffix, and with neither. If the date cannot be read (CORS/network error) the
+      line shows the folder only, with no error.
 - [ ] Date for a timestamped file matches S3 `LastModified` (spot-check one).
-- [ ] Overlay fades after ~3s without movement; mouse move/touch/keypress or pause brings it back; shown in fullscreen.
+- [ ] While playing, the overlay fades (and the cursor hides) after 3s without mouse move/touch/keypress; any of
+      those, or pausing, brings it back. It never fades while paused.
+- [ ] "Copy link" shows "Copied" for 2s and the clipboard holds a working share link (over http, non-localhost, the
+      textarea fallback or a notice with the URL is used).
+- [ ] In native video fullscreen the overlay may not be visible (it is not inside the fullscreen element); note the
+      actual behaviour.
 - [ ] "Open file" opens the media in a new tab. "Download" saves a playable file with its original name
-      (Chrome and Firefox).
+      (Chrome and Firefox); the button reads "Downloading…" and is disabled meanwhile. If the fetch fails the file
+      opens in a new tab instead (log: "Download failed").
 - [ ] Clicking the video around the overlay still reaches the native controls.
 
 ## 10. Layout, mobile, fullscreen
@@ -123,6 +130,8 @@ Two `<video>` elements: one active, one standby that loads the next key. Console
 - [ ] Firefox with autoplay set to "Block audio and video": same.
 - [ ] Safari/iOS: same, inline.
 - [ ] Returning profile allowed to autoplay: no overlay, plays immediately.
+- [ ] The "Click to start" overlay appears only when play() is rejected with NotAllowedError; starting via n/p keys
+      also hides it.
 - [ ] A broken first file is skipped by the error handler without showing the overlay.
 
 ## 12. Deploy sanity (after a deploy, or when `deploy-site.yml` changes)
