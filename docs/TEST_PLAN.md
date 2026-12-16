@@ -85,12 +85,16 @@ cd src && python -m http.server 8000      # open http://localhost:8000
 
 ## 8. Preload and element swap
 
+Two `<video>` elements: one active, one standby that loads the next key. Console logs "Preloading <key>" / "Dropping preload of <key>" / "Preload failed for <key>, skipping it".
+
 - [ ] Throttle to "Fast 4G": Next after the current video has buffered starts almost immediately.
-- [ ] Network: the next file is requested only after the current one reaches `canplaythrough`.
-- [ ] Switching category during a preload cancels that request.
-- [ ] Volume and mute carry over on every swap (change them, press Next, check).
-- [ ] A blocked next file is skipped unseen and the following one is preloaded.
-- [ ] Previous loads normally; Next afterwards is instant once preloaded.
+- [ ] Network: the next file is requested only after the active video fires `canplaythrough`.
+- [ ] Switching category (or anything that changes the upcoming key) during a preload cancels that request ("Dropping preload").
+- [ ] Volume and mute carry over on every swap (change them, press Next, check). The standby loads muted; it is unmuted/volume-matched only on swap.
+- [ ] A standby file that errors is skipped (never offered again this session) and the following one is preloaded.
+- [ ] Previous loads normally (no swap); Next afterwards is instant once preloaded.
+- [ ] Fullscreen: while the video is fullscreen no preload happens and any pending one is dropped; Next loads into the same element (fullscreen persists). Leaving fullscreen resumes preloading once the current video is buffered.
+- [ ] DevTools "Save-Data" / `navigator.connection.saveData` true: nothing is preloaded.
 - [ ] Long session (~100 videos, e.g. hold `n`): no growth in memory, no leaked `<video>` src or stuck requests.
 
 ## 9. File overlay and actions
