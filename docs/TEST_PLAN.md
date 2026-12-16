@@ -77,9 +77,10 @@ cd src && python -m http.server 8000      # open http://localhost:8000
 ## 7. Skip seen
 
 - [ ] Watch 5 videos in one category, reload, select it: none of those 5 are in the first 100 played.
-- [ ] Unseen count drops by one per new video and does not change when replaying via Previous/Next history.
+- [ ] The counter's "N new" figure ("all seen" at zero) drops by one per new video and does not change when replaying via Previous/Next history.
 - [ ] A bogus key added to `kaleidoscope.seen`, then reload: it is pruned.
-- [ ] "reset seen": count returns to the category total.
+- [ ] Seen state is saved ~5s after a video starts, or on page hide: wait 6s (or switch tabs) before reloading when testing persistence.
+- [ ] "reset seen": a confirm dialog ("Forget which videos have been watched in this browser?") appears; Cancel changes nothing, OK returns "N new" to the category total and reshuffles.
 - [ ] Storage blocked: plays normally, no errors shown.
 
 ## 8. Preload and element swap
