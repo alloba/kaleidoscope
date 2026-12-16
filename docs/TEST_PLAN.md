@@ -118,7 +118,8 @@ Two `<video>` elements: one active, one standby that loads the next key. Console
 
 - [ ] Desktop 1080p, a 4:3 window and an ultrawide window: video letterboxed, never cropped, nothing overlaps.
 - [ ] Phone/device mode, portrait and landscape: no page scroll, category pills scroll sideways, buttons tappable.
-- [ ] Swipe left/right changes video; dragging the seek bar does not.
+- [ ] Swipe left = Next, swipe right = Previous (touch, single finger). Needs horizontal travel of at least 60px and more horizontal than vertical movement; a short or mostly-vertical drag does nothing.
+- [ ] A swipe starting in the bottom 48px of the video (the seek bar) is ignored; dragging the seek bar does not change video. A two-finger touch does not trigger a swipe.
 - [ ] iOS Safari: video plays inline (not forced fullscreen).
 - [ ] Fullscreen: video and overlay show, categories and controls hidden; Esc exits.
 - [ ] Tab through the page: every control has a visible focus state.
