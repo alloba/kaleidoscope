@@ -57,7 +57,7 @@ Other plans hook in at named points:
 
 - **No build step.** Plain scripts stay as they are. New code goes in `src/index.js`, or in a new
   `src/<name>.js` loaded from `index.html` when it is self-contained.
-- **Testing is manual.** Run `python -m http.server` in `src/` and check against the live bucket. Each plan ends with
+- **Testing is manual** (see [TEST_PLAN.md](TEST_PLAN.md)). Run `python -m http.server` in `src/` and check against the live bucket. Each plan ends with
   a checklist. Optionally, pure helpers (hash parsing, ordering, name cleaning) could get a small `node --test` file,
   since they don't touch the DOM.
 - **Deploy.** Pushing `src/` deploys it. CloudFront's default TTL is 60s (max 120s), so a deploy shows up within
