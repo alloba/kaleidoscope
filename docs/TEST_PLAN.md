@@ -33,7 +33,7 @@ cd src && python -m http.server 8000      # open http://localhost:8000
 - [ ] Selecting a category plays only files from that folder; `all` mixes folders.
 - [ ] `.archivist-*` sidecar files never play or appear in the counter.
 - [ ] Network: each folder's `.archivist-index.json` is requested (small, parallel). Block one index request in
-      devtools: that folder still loads via a direct listing. Block the bucket-root listing: page shows an error
+      devtools: that folder still loads via a direct listing. Block the bucket-root listing: counter shows "Failed to load the media list. Try refreshing the page."
       rather than hanging.
 - [ ] Switching category keeps history (see 3) and rebuilds the queue.
 
@@ -44,8 +44,8 @@ cd src && python -m http.server 8000      # open http://localhost:8000
 - [ ] Watch 3 in category A, switch to B, watch 2, press Previous 3 times: you are on the second-to-last A video.
       Next then walks forward through the same history, then continues B's queue.
 - [ ] Block one media URL (devtools request blocking): Next skips it; Previous over it skips backward.
-- [ ] Go offline after load: playback stops with "Unable to load media." and does not spin.
-- [ ] The counter text matches the unseen/total for the selected category.
+- [ ] Go offline after load: after 10 consecutive load failures the counter shows "Unable to load media." and it stops cycling.
+- [ ] The counter reads `pos / total`, plus `· N back` when stepped back in history, plus `· N new` (or `· all seen`).
 
 ## 4. Shareable links
 
@@ -53,7 +53,7 @@ cd src && python -m http.server 8000      # open http://localhost:8000
       history entries (Back after 10 videos leaves the site).
 - [ ] Open the URL in a new tab: same video first, same category, then shuffles on.
 - [ ] `c=all` link: plays the video, continues across all folders.
-- [ ] Made-up `v`: a notice is shown, then normal playback. Made-up `c`: falls back to saved category / `all`.
+- [ ] Made-up `v`: the notice "That video is no longer available." shows for ~4s, then normal playback. Made-up `c`: falls back to `all` on load.
 - [ ] Edit the hash to another valid key in the address bar: switches to it.
 - [ ] Overlay "Copy link" puts a URL on the clipboard that opens the same video.
 
@@ -68,10 +68,10 @@ cd src && python -m http.server 8000      # open http://localhost:8000
 ## 6. Remembered settings (localStorage, keys prefixed `kaleidoscope.`)
 
 - [ ] Set volume to ~0.6, reload: volume is ~0.6. Mute, reload: still muted.
-- [ ] Pick a non-default category, reload (no hash): that category is selected and playing.
-- [ ] `localStorage['kaleidoscope.category']='nonexistent'`, reload: falls back to `all`.
+- [ ] Category is not persisted: pick a non-default category, reload with an empty hash: `all` is selected.
+      (The hash, section 4, is what restores a category.)
 - [ ] `localStorage['kaleidoscope.volume']='abc'`, reload: default volume (0.2).
-- [ ] A hash link overrides the saved category.
+- [ ] Only `kaleidoscope.volume`, `.muted` and `.seen` are written to localStorage (no category key).
 - [ ] Browser with site data blocked: page still plays at default volume, no errors.
 
 ## 7. Skip seen
